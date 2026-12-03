@@ -166,6 +166,28 @@ func TestCancelMandate_ValidationErrorValidJSON(t *testing.T) {
 	}
 }
 
+func TestCancelMandate_NoPaymentScheduleValidationResponse(t *testing.T) {
+	message := "A future closure cannot be scheduled because this mandate has no payment schedule. Please close the mandate with today's date."
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(ErrorValidation{Messages: []string{message}})
+	}))
+	defer ts.Close()
+
+	c := &Client{http: ts.Client(), Envs: Envs{schemeCode: "SCHEME123", apiHost: ts.URL}}
+	err := c.CancelMandate(testContext(), &CancelMandateRequest{
+		ClosureDate: time.Now().AddDate(0, 0, 1),
+		ClientDetails: ClientDetails{
+			ClientReference: "12345678",
+			Surname:         "Cancelman",
+		},
+	})
+	var validationErr ErrorValidation
+	if !errors.As(err, &validationErr) || !IsNoPaymentScheduleValidationError(validationErr) {
+		t.Errorf("Expected no-payment-schedule validation error, got %v", err)
+	}
+}
+
 func TestIsAlreadyCancelledValidationError(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -183,6 +205,16 @@ func TestIsAlreadyCancelledValidationError(t *testing.T) {
 			want:     true,
 		},
 		{
+			name:     "case and whitespace",
+			messages: []string{"other message", "  THIS DIRECT DEBIT IS CLOSED  "},
+			want:     true,
+		},
+		{
+			name:     "partial message",
+			messages: []string{"This Direct Debit is closed for another reason"},
+			want:     false,
+		},
+		{
 			name:     "unrelated validation message",
 			messages: []string{"Some generic validation message"},
 			want:     false,
@@ -194,6 +226,26 @@ func TestIsAlreadyCancelledValidationError(t *testing.T) {
 			got := isAlreadyCancelledValidationError(ErrorValidation{Messages: tc.messages})
 			if got != tc.want {
 				t.Errorf("isAlreadyCancelledValidationError() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIsNoPaymentScheduleValidationError(t *testing.T) {
+	const message = "A future closure cannot be scheduled because this mandate has no payment schedule. Please close the mandate with today's date."
+	for _, tc := range []struct {
+		name     string
+		messages []string
+		want     bool
+	}{
+		{"matching message", []string{"another message", message}, true},
+		{"case and whitespace", []string{"  A FUTURE CLOSURE CANNOT BE SCHEDULED BECAUSE THIS MANDATE HAS NO PAYMENT SCHEDULE. PLEASE CLOSE THE MANDATE WITH TODAY'S DATE.  "}, true},
+		{"unrelated message", []string{"Some generic validation message"}, false},
+		{"partial message", []string{"this mandate has no payment schedule"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsNoPaymentScheduleValidationError(ErrorValidation{Messages: tc.messages}); got != tc.want {
+				t.Errorf("IsNoPaymentScheduleValidationError() = %t, want %t", got, tc.want)
 			}
 		})
 	}
