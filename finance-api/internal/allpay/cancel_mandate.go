@@ -68,13 +68,23 @@ func (c *Client) CancelMandate(ctx context.Context, data *CancelMandateRequest) 
 }
 
 func isAlreadyCancelledValidationError(err ErrorValidation) bool {
-	for _, message := range err.Messages {
-		formattedMessage := strings.ToLower(message)
-		if strings.Contains(formattedMessage, "a direct debit mandate was not found for this account") ||
-			strings.Contains(formattedMessage, "this direct debit is closed") {
+	const mandateNotFound = "A Direct Debit Mandate was not found for this account"
+	const directDebitClosed = "This Direct Debit is closed"
+	for _, m := range err.Messages {
+		message := strings.TrimSpace(m)
+		if strings.EqualFold(message, mandateNotFound) || strings.EqualFold(message, directDebitClosed) {
 			return true
 		}
 	}
+	return false
+}
 
+func IsNoPaymentScheduleValidationError(err ErrorValidation) bool {
+	const message = "A future closure cannot be scheduled because this mandate has no payment schedule. Please close the mandate with today's date."
+	for _, m := range err.Messages {
+		if strings.EqualFold(strings.TrimSpace(m), message) {
+			return true
+		}
+	}
 	return false
 }
