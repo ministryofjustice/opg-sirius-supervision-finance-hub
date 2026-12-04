@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -68,7 +69,7 @@ func (s *Service) CancelDirectDebitMandate(ctx context.Context, clientID int32, 
 	}
 
 	if s.env.AllpayEnabled {
-		err = s.allpay.CancelMandate(ctx, &allpay.CancelMandateRequest{
+		closureDate, err = s.cancelMandate(ctx, &allpay.CancelMandateRequest{
 			ClosureDate:   closureDate,
 			ClientDetails: clientDetails,
 		})
@@ -101,24 +102,46 @@ func (s *Service) CancelDirectDebitMandate(ctx context.Context, clientID int32, 
 }
 
 /**
+ * cancelMandate attempts to cancel the mandate with Allpay. If we expect a future closure date but the mandate or schedule
+ * has already been closed in Allpay, it will return a validation error. In this case, we retry with today's date.
+ */
+func (s *Service) cancelMandate(ctx context.Context, request *allpay.CancelMandateRequest) (time.Time, error) {
+	err := s.allpay.CancelMandate(ctx, request)
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	var validationErr allpay.ErrorValidation
+	if request.ClosureDate.After(today) && errors.As(err, &validationErr) && allpay.IsNoPaymentScheduleValidationError(validationErr) {
+		s.Logger(ctx).Info("Retrying mandate cancellation with today's date because Allpay has no payment schedule")
+		retry := *request
+		retry.ClosureDate = today
+		return today, s.allpay.CancelMandate(ctx, &retry)
+	}
+	return request.ClosureDate, err
+}
+
+/**
  * calculateClosureDate returns the closure date for the mandate. As BACS takes three working days to process a Direct Debit
  * collection, we have no certainty for whether a pending collection in that period will be collected. To avoid a situation
  * where we record a payment that isn't processed, or fail to process a collection that is collected, this function finds
  * the pending collections that fall within those three working days and sets the closure date to the next working day.
+ * If there are no future collections in that period, the mandate is closed today, even on a non-working day.
  */
 func (s *Service) calculateClosureDate(ctx context.Context, collections []store.GetPendingCollectionsRow) (time.Time, error) {
-	closureDate := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1)
-	bacsDate, err := s.govUK.AddWorkingDays(ctx, closureDate, 3)
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	closureDate := today
+	bacsDate, err := s.govUK.AddWorkingDays(ctx, today.AddDate(0, 0, 1), 3)
 	if err != nil {
 		return time.Time{}, err
 	}
 	for _, pc := range collections {
 		collectionTime := pc.CollectionDate.Time.Truncate(24 * time.Hour)
-		if collectionTime.Before(closureDate) || collectionTime.After(bacsDate) {
+		if !collectionTime.After(today) || collectionTime.Before(closureDate) || collectionTime.After(bacsDate) {
 			continue
 		}
 
 		closureDate = collectionTime.AddDate(0, 0, 1)
+	}
+	if closureDate.Equal(today) {
+		return today, nil
 	}
 	return s.govUK.NextWorkingDayOnOrAfterX(ctx, closureDate, closureDate.Day()) // will return the closure date if it is a working day
 }
