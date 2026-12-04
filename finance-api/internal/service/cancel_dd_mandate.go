@@ -101,6 +101,10 @@ func (s *Service) CancelDirectDebitMandate(ctx context.Context, clientID int32, 
 	return s.cancelPendingCollections(ctx, closureDate, collections)
 }
 
+/**
+ * cancelMandate attempts to cancel the mandate with Allpay. If we expect a future closure date but the mandate or schedule
+ * has already been closed in Allpay, it will return a validation error. In this case, we retry with today's date.
+ */
 func (s *Service) cancelMandate(ctx context.Context, request *allpay.CancelMandateRequest) (time.Time, error) {
 	err := s.allpay.CancelMandate(ctx, request)
 	today := time.Now().UTC().Truncate(24 * time.Hour)
