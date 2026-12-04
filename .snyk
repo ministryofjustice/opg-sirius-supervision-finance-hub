@@ -1,3 +1,7 @@
 version: v1.25.1
 ignore:
+    snyk:lic:golang:github.com:go-sql-driver:mysql:MPL-2.0:
+        - '*' :
+            reason: "go-sql-driver have stated they will not change license. As this is only used in a migration tool that we do not modify or distribute, this can be permanently ignored."
+            created: "2026-05-06T14:14:00Z"
 patch:
