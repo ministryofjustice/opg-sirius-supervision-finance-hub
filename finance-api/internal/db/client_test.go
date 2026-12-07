@@ -3,10 +3,12 @@ package db
 import (
 	"context"
 	"fmt"
+	"testing"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
-	"testing"
 )
 
 func mapByHeader(rows [][]string) []map[string]string {
@@ -41,6 +43,7 @@ func (m *mockRow) FieldDescriptions() []pgconn.FieldDescription { return nil }
 func (m *mockRow) Scan(dest ...any) error                       { return nil }
 func (m *mockRow) RawValues() [][]byte                          { return nil }
 func (m *mockRow) Conn() *pgx.Conn                              { return nil }
+func (m *mockRow) TypeMap() *pgtype.Map                         { return nil }
 
 func (m *mockRow) Next() bool {
 	m.recordNumber++
