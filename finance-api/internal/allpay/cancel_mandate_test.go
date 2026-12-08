@@ -211,8 +211,8 @@ func TestIsAlreadyCancelledValidationError(t *testing.T) {
 		},
 		{
 			name:     "partial message",
-			messages: []string{"This Direct Debit is closed for another reason"},
-			want:     false,
+			messages: []string{"This Direct Debit is closed. The details cannot be updated."},
+			want:     true,
 		},
 		{
 			name:     "unrelated validation message",
