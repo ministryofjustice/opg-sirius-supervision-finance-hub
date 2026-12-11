@@ -2,5 +2,5 @@ FROM golang:1.26.10-bookworm@sha256:632dff7351799a5a9954a48dc06670ade72ee44e8c35
 
 RUN go install gotest.tools/gotestsum@latest
 
-RUN go install github.com/pact-foundation/pact-go/v2@v2.4.2
+RUN go install github.com/pact-foundation/pact-go/v2@v2.7.0
 RUN pact-go -l DEBUG install
