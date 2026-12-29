@@ -4,4 +4,8 @@ ignore:
         - '*' :
             reason: "go-sql-driver have stated they will not change license. As this is only used in a migration tool that we do not modify or distribute, this can be permanently ignored."
             created: "2026-05-06T14:14:00Z"
+    SNYK-GOLANG-GITHUBCOMJACKCPGXV5PGCONN-24789106:
+        - 'github.com/jackc/pgx/v5/pgconn@v5.12.0' :
+            reason: "Awaiting Goose Release"
+            created: "2027-01-07T14:14:00Z"
 patch:
